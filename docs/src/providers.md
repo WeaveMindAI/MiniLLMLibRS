@@ -31,7 +31,7 @@ calls. If you want your own (a proxy, custom TLS, middleware), pass it with
 `with_http_client`. It takes a `reqwest::Client`, or a
 `reqwest_middleware::ClientWithMiddleware` if you want middleware, and every
 request for that generator goes through it, cost lookups included. Your
-`reqwest` has to be 0.12, the version this crate uses, or the client will not
+`reqwest` has to be 0.13, the version this crate uses, or the client will not
 convert.
 
 ```rust,no_run
@@ -42,6 +42,15 @@ let gen = GeneratorInfo::openai("gpt-4o-mini").with_http_client(reqwest::Client:
 A client you pass in replaces the shared one completely, including its
 600-second limit on a silent connection. If you want that limit, build your
 client with `reqwest::Client::builder().read_timeout(Duration::from_secs(600))`.
+
+If you build your own `reqwest::Client`, its TLS is set up by reqwest, not by
+this crate. The shared client runs on ring with a built-in list of root
+certificates, so it needs nothing from the system. A client of yours built
+with `reqwest::Client::new()` needs a rustls crypto library: either turn on
+reqwest's `rustls` feature, or install one as the process default before you
+build it (`rustls::crypto::ring::default_provider().install_default()`). It
+also checks certificates against the operating system's trust store, so a
+container image needs its CA certificates (`ca-certificates` on Debian).
 
 If your program starts more than one tokio runtime (one per thread, or a
 throwaway `Runtime::new().block_on(...)` for a single call), give each

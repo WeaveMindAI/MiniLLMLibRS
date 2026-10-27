@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-10-27
+
+### Changed
+
+- Built on reqwest 0.13 and reqwest-middleware 0.5. A client you pass to
+  `with_http_client` or `LLMClient::with_client` has to come from those
+  versions now; a 0.12 `reqwest::Client` no longer converts. The same goes for
+  the reqwest types this crate exposes: `MiniLLMError::Http` carries a 0.13
+  `reqwest::Error`, and `provider::wire` uses 0.13's `StatusCode` and
+  `HeaderMap`.
+- The shared client keeps the TLS it had: ring as the crypto library (or the
+  process default, if your program installed one), the Mozilla root
+  certificates built into the library, and HTTP/2 when the server offers it.
+  It is now set up by this crate rather than by reqwest, because reqwest
+  0.13's own `rustls` feature builds aws-lc-rs and checks certificates against
+  the operating system's trust store. This crate does not turn that feature
+  on, so a `reqwest::Client` you build yourself needs it, or a crypto library
+  installed as the process default.
+
 ## [0.6.0] - 2026-10-18
 
 ### Changed

@@ -119,9 +119,13 @@ impl LLMClient {
     /// The backstop is 600s of SILENCE on a connection, never a total
     /// duration, so a long live stream is not cut off while a dead connection
     /// still fails. A request's own timeout (`with_timeout`) applies on top.
+    /// TLS runs on ring (or the process default crypto library, if one is
+    /// installed) and trusts the Mozilla root certificates built into the
+    /// library, so it needs no CA certificates from the system.
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
             .read_timeout(Duration::from_secs(600))
+            .tls_backend_preconfigured(default_tls_config())
             .build()
             .expect("Failed to create HTTP client");
         Self::with_client(client)
@@ -330,6 +334,30 @@ impl LLMClient {
             generator.provider.clone(),
         ))
     }
+}
+
+/// The TLS setup of the client this crate builds itself: ring as the crypto
+/// library, unless the program installed another one as the process default,
+/// and the Mozilla root certificates bundled by `webpki-roots`, so a host with
+/// no CA certificates of its own (a slim container image) still connects.
+///
+/// reqwest sets nothing on a config handed to it this way, so the ALPN list
+/// is set here: `h2` first, then `http/1.1`, the same list reqwest sets on a
+/// config it builds itself, so a server that speaks HTTP/2 is reached over it.
+fn default_tls_config() -> rustls::ClientConfig {
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| std::sync::Arc::new(rustls::crypto::ring::default_provider()));
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("the crypto provider supports neither TLS 1.2 nor TLS 1.3")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    config
 }
 
 /// Global shared client instance

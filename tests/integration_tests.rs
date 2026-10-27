@@ -52,7 +52,15 @@ macro_rules! require_live {
 /// tests sharing the crate's client would hand each other dead connections
 /// when run in parallel.
 fn own_client(generator: GeneratorInfo) -> GeneratorInfo {
-    generator.with_http_client(reqwest::Client::new())
+    generator.with_http_client(fresh_http_client())
+}
+
+/// A `reqwest::Client` built the way a caller injecting their own would build
+/// it. This crate turns on reqwest's TLS with no crypto library chosen, so ring
+/// is installed as the process default first (a second install is a no-op).
+fn fresh_http_client() -> reqwest::Client {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::new()
 }
 
 fn get_test_generator() -> GeneratorInfo {
@@ -2344,7 +2352,7 @@ async fn test_multi_threaded_completions() {
         // Each thread runs its own runtime, so each gets its own HTTP client:
         // a connection belongs to the runtime that opened it, and the shared
         // client would hand one thread's dead connections to another.
-        let gi_clone = gi.clone().with_http_client(reqwest::Client::new());
+        let gi_clone = gi.clone().with_http_client(fresh_http_client());
         let params_clone = params.clone();
         let root_clone = root.clone();
 
