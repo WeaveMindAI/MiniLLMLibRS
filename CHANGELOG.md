@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-30
+
+### Fixed
+
+- A streamed answer that starts with a UTF-8 byte order mark no longer panics.
+  The mark is dropped before the stream is parsed. The panic is in
+  `eventsource-stream` ([RUSTSEC-2026-0733](https://rustsec.org/advisories/RUSTSEC-2026-0733)),
+  which has no fixed release, so `cargo audit` still names that crate; this one
+  never hands it such a stream.
+
 ## [0.6.1] - 2026-10-27
 
 ### Changed

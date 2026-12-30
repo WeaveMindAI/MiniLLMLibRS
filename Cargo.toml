@@ -1,6 +1,6 @@
 [package]
 name = "minillmlib"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2021"
 rust-version = "1.86"
 description = "A minimalist, async-first Rust library for LLM interactions with streaming support"
@@ -83,6 +83,8 @@ webpki-roots = "1"
 # RECONNECTS on error, which for a POST completion would replay the
 # generation and double-spend.
 eventsource-stream = "0.2"
+# The chunks of a response body, cut without copying them.
+bytes = "1"
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

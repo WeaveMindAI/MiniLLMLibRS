@@ -5,7 +5,9 @@ use super::streaming::StreamingCompletion;
 use crate::error::{MiniLLMError, Result};
 use crate::generator::{CompletionParameters, GeneratorInfo};
 use crate::message::Message;
+use bytes::{Buf, Bytes};
 use eventsource_stream::Eventsource;
+use futures::{Stream, StreamExt};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest_middleware::ClientWithMiddleware;
 use std::time::{Duration, Instant};
@@ -316,7 +318,7 @@ impl LLMClient {
                 message: error_text,
             });
         }
-        let events = response.bytes_stream().eventsource();
+        let events = without_bom(response.bytes_stream()).eventsource();
 
         // Wait for a trailing usage chunk only if the PROVIDER will actually send
         // one (not merely because the caller asked to track cost): a provider with
@@ -334,6 +336,38 @@ impl LLMClient {
             generator.provider.clone(),
         ))
     }
+}
+
+/// `body` without the UTF-8 byte order mark it may start with, which an event
+/// stream is allowed to and which means nothing. `eventsource-stream` panics
+/// on one (RUSTSEC-2026-0733), so none reaches it. The mark can arrive cut
+/// over several chunks.
+fn without_bom<E>(
+    body: impl Stream<Item = std::result::Result<Bytes, E>>,
+) -> impl Stream<Item = std::result::Result<Bytes, E>> {
+    const BOM: &[u8] = b"\xEF\xBB\xBF";
+    // How much of the mark came so far; `None` past the start of the body.
+    let mut seen = Some(0);
+    body.map(move |chunk| {
+        let mut chunk = chunk?;
+        while let Some(matched) = seen {
+            match chunk.first() {
+                None => break,
+                Some(byte) if *byte == BOM[matched] => {
+                    chunk.advance(1);
+                    seen = (matched + 1 < BOM.len()).then_some(matched + 1);
+                }
+                // Not the mark after all: what was held back goes first.
+                Some(_) => {
+                    seen = None;
+                    if matched > 0 {
+                        chunk = [&BOM[..matched], &chunk[..]].concat().into();
+                    }
+                }
+            }
+        }
+        Ok(chunk)
+    })
 }
 
 /// The TLS setup of the client this crate builds itself: ring as the crypto
@@ -396,6 +430,47 @@ mod tests {
             include_usage,
             None,
         ))
+    }
+
+    /// The `data` of every event of a body that arrives as `chunks`.
+    fn events_of(chunks: &[&'static [u8]]) -> Vec<String> {
+        let body = futures::stream::iter(chunks.to_vec())
+            .map(|chunk| Ok::<_, std::convert::Infallible>(Bytes::from_static(chunk)));
+        futures::executor::block_on(
+            without_bom(body)
+                .eventsource()
+                .map(|event| event.unwrap().data)
+                .collect(),
+        )
+    }
+
+    /// A body may start with a byte order mark, whole or cut over chunks,
+    /// which `eventsource-stream` alone panics on.
+    #[test]
+    fn a_stream_that_starts_with_a_byte_order_mark_is_read() {
+        let read = ["hi", "you"];
+        assert_eq!(events_of(&[b"\xEF\xBB\xBFdata: hi\n\ndata: you\n\n"]), read);
+        assert_eq!(
+            events_of(&[b"\xEF", b"", b"\xBB", b"\xBFdata: hi\n\n", b"data: you\n\n"]),
+            read
+        );
+        assert_eq!(events_of(&[b"data: hi\n\n", b"data: you\n\n"]), read);
+    }
+
+    /// Only the mark at the very start goes: a first character that shares
+    /// its first bytes, and a mark further on, are the body's own.
+    #[test]
+    fn only_a_whole_mark_at_the_start_is_dropped() {
+        let kept = |chunks: &[&'static [u8]]| -> Vec<u8> {
+            let body = futures::stream::iter(chunks.to_vec())
+                .map(|chunk| Ok::<_, std::convert::Infallible>(Bytes::from_static(chunk)));
+            let parts: Vec<_> = futures::executor::block_on(without_bom(body).collect());
+            parts.into_iter().flat_map(|part| part.unwrap()).collect()
+        };
+        assert_eq!(kept(&[b"\xEF\xBB", b"\xBEx"]), b"\xEF\xBB\xBEx");
+        assert_eq!(kept(&[b"\xEF\xBC\x81"]), b"\xEF\xBC\x81");
+        assert_eq!(kept(&[b"a\xEF\xBB\xBF"]), b"a\xEF\xBB\xBF");
+        assert_eq!(kept(&[b"\xEF\xBB\xBF\xEF\xBB\xBF"]), b"\xEF\xBB\xBF");
     }
 
     fn test_generator() -> GeneratorInfo {
