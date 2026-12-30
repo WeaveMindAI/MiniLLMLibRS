@@ -75,7 +75,7 @@ reqwest-middleware = { version = "0.5", features = ["json"] }
 # has to be the same 0.23 reqwest uses, or reqwest does not recognise the
 # config and refuses to build the client. Its default features would add
 # aws-lc-rs, so they stay off.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 # SSE frame parsing over a plain response byte stream. Replaces
 # reqwest-eventsource: that crate owns the request (it only takes a bare

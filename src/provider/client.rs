@@ -378,6 +378,11 @@ fn without_bom<E>(
 /// reqwest sets nothing on a config handed to it this way, so the ALPN list
 /// is set here: `h2` first, then `http/1.1`, the same list reqwest sets on a
 /// config it builds itself, so a server that speaks HTTP/2 is reached over it.
+///
+/// rustls marks ring deprecated because it has no post-quantum key exchange.
+/// It stays the default here because it builds with no C library; a program
+/// that wants another one installs it as the process default.
+#[allow(deprecated)]
 fn default_tls_config() -> rustls::ClientConfig {
     let provider = rustls::crypto::CryptoProvider::get_default()
         .cloned()

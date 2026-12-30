@@ -59,6 +59,7 @@ fn own_client(generator: GeneratorInfo) -> GeneratorInfo {
 /// it. This crate turns on reqwest's TLS with no crypto library chosen, so ring
 /// is installed as the process default first (a second install is a no-op).
 fn fresh_http_client() -> reqwest::Client {
+    #[allow(deprecated)] // ring, as the shared client uses
     let _ = rustls::crypto::ring::default_provider().install_default();
     reqwest::Client::new()
 }

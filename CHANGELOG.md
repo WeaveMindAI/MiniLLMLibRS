@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `eventsource-stream` ([RUSTSEC-2026-0733](https://rustsec.org/advisories/RUSTSEC-2026-0733)),
   which has no fixed release, so `cargo audit` still names that crate; this one
   never hands it such a stream.
+- Needs rustls 0.23.46 or newer, which fixes four security advisories in it.
 
 ## [0.6.1] - 2026-10-27
 
